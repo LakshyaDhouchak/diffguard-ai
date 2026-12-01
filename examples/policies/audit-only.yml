@@ -1,0 +1,9 @@
+# Audit mode: report everything, never fail the build.
+version: 1
+enforcement:
+  fail_on: []
+suppressions:
+  - rule: secrets
+    path: "tests/fixtures/**"
+    reason: "synthetic credentials used by test fixtures"
+    expires: 2099-12-31

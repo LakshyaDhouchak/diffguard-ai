@@ -1,0 +1,65 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "diffguard-report-v1",
+  "title": "diffguard scan report, schema version 1.0",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schema_version", "tool", "scan", "decision", "summary", "findings", "rules", "execution_errors", "warnings"],
+  "properties": {
+    "schema_version": {"const": "1.0"},
+    "tool": {"type": "object", "required": ["name", "version"], "properties": {"name": {"const": "diffguard"}, "version": {"type": "string"}}},
+    "scan": {
+      "type": "object",
+      "required": ["timestamp", "status", "mode", "repository", "policy"],
+      "properties": {
+        "timestamp": {"type": "string"},
+        "status": {"enum": ["complete", "incomplete"]},
+        "mode": {"enum": ["worktree", "staged", "range", "diff-input"]},
+        "repository": {"type": "object", "required": ["name", "branch", "head_commit", "base", "head"]},
+        "policy": {"type": "object", "required": ["version", "source", "task_id"], "properties": {"version": {"type": "integer"}}}
+      }
+    },
+    "decision": {
+      "type": "object",
+      "required": ["outcome", "exit_code", "blocking_findings", "fail_on", "reason"],
+      "properties": {
+        "outcome": {"enum": ["pass", "warn", "fail", "error"]},
+        "exit_code": {"enum": [0, 1, 3]},
+        "blocking_findings": {"type": "integer", "minimum": 0},
+        "fail_on": {"type": "array", "items": {"enum": ["info", "warning", "error"]}},
+        "reason": {"type": "string"}
+      }
+    },
+    "summary": {
+      "type": "object",
+      "required": ["files_changed", "lines_added", "lines_removed", "files_excluded", "binary_files", "findings"],
+      "properties": {
+        "findings": {
+          "type": "object",
+          "required": ["total", "active", "suppressed", "baselined", "by_severity"],
+          "properties": {"by_severity": {"type": "object", "required": ["error", "warning", "info"]}}
+        }
+      }
+    },
+    "findings": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["rule_id", "rule", "severity", "category", "message", "file", "line", "line_side", "evidence", "explanation", "remediation", "confidence", "fingerprint", "status", "suppression"],
+        "properties": {
+          "rule_id": {"type": "string", "pattern": "^[A-Za-z0-9_.-]+$"},
+          "severity": {"enum": ["info", "warning", "error"]},
+          "status": {"enum": ["active", "suppressed", "baselined"]},
+          "confidence": {"enum": ["low", "medium", "high", null]},
+          "line": {"type": ["integer", "null"]},
+          "line_side": {"enum": ["new", "old", null]},
+          "file": {"type": ["string", "null"]},
+          "fingerprint": {"type": "string", "pattern": "^[0-9a-f]{16}$"}
+        }
+      }
+    },
+    "rules": {"type": "array", "items": {"type": "object", "required": ["name", "description", "category", "enabled", "severity", "checks"]}},
+    "execution_errors": {"type": "array", "items": {"type": "object", "required": ["source", "error_type", "message"]}},
+    "warnings": {"type": "array", "items": {"type": "string"}}
+  }
+}

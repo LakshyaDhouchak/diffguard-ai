@@ -1,0 +1,78 @@
+[build-system]
+requires = ["hatchling>=1.27"]
+build-backend = "hatchling.build"
+
+[project]
+name = "diffguard-ai"
+dynamic = ["version"]
+description = "Guard every AI-generated diff before it reaches a human: policy enforcement for Git changes."
+readme = "README.md"
+requires-python = ">=3.11"
+license = "Apache-2.0"
+license-files = ["LICENSE"]
+authors = [{ name = "diffguard contributors" }]
+keywords = ["ai", "git", "diff", "policy", "governance", "code-review", "security", "ci"]
+classifiers = [
+  "Development Status :: 3 - Alpha",
+  "Environment :: Console",
+  "Intended Audience :: Developers",
+  "License :: OSI Approved :: Apache Software License",
+  "Operating System :: OS Independent",
+  "Programming Language :: Python :: 3",
+  "Programming Language :: Python :: 3.11",
+  "Programming Language :: Python :: 3.12",
+  "Programming Language :: Python :: 3.13",
+  "Topic :: Security",
+  "Topic :: Software Development :: Quality Assurance",
+  "Topic :: Software Development :: Version Control :: Git",
+  "Typing :: Typed",
+]
+dependencies = ["typer>=0.12,<1", "PyYAML>=6.0,<7"]
+
+[project.optional-dependencies]
+dev = [
+  "pytest>=8", "pytest-cov>=5", "ruff>=0.6", "mypy>=1.10", "types-PyYAML",
+  "jsonschema>=4", "build>=1", "twine>=5",
+]
+
+[project.urls]
+Homepage = "https://github.com/LakshyaDhouchak/diffguard"
+Repository = "https://github.com/LakshyaDhouchak/diffguard"
+Issues = "https://github.com/LakshyaDhouchak/diffguard/issues"
+Changelog = "https://github.com/LakshyaDhouchak/diffguard/blob/main/CHANGELOG.md"
+
+[project.scripts]
+diffguard = "diffguard.cli.main:app"
+
+[tool.hatch.version]
+path = "src/diffguard/version.py"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/diffguard"]
+
+[tool.hatch.build.targets.sdist]
+include = ["/src", "/tests", "/docs", "/examples", "/action", "/schemas",
+           "/tools", "/benchmarks", "/README.md", "/LICENSE", "/CHANGELOG.md", "/pyproject.toml", "/.diffguard.yml"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-ra --strict-markers"
+markers = ["integration: tests that use real temporary Git repositories"]
+
+[tool.ruff]
+line-length = 110
+target-version = "py311"
+src = ["src", "tests"]
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "B", "UP", "SIM", "C4"]
+ignore = ["E501"]
+
+[tool.mypy]
+python_version = "3.11"
+strict = true
+mypy_path = "src"
+
+[tool.coverage.run]
+source = ["diffguard"]
+branch = true

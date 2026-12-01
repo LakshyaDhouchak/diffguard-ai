@@ -1,0 +1,17 @@
+# Strict: warnings also block; dependency additions need an allowlist entry.
+version: 1
+task:
+  max_changed_lines: 300
+  protected_paths: [".github/**", "infrastructure/**", ".diffguard.yml"]
+rules:
+  dangerous_patterns: {severity: error}
+  dependency_changes:
+    severity: error
+    options:
+      allowed_additions: ["requests"]
+  test_removal: {severity: error}
+  config_changes: {severity: error}
+enforcement:
+  fail_on: [error, warning]
+exclude_paths:
+  - "docs/generated/**"

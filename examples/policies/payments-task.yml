@@ -1,0 +1,23 @@
+# Task-scoped policy for an AI agent fixing checkout validation.
+version: 1
+task:
+  id: "PAY-102"
+  description: "Fix checkout validation"
+  allowed_paths:
+    - "src/payments/**"
+    - "tests/payments/**"
+  protected_paths:
+    - "src/auth/**"
+    - "infrastructure/**"
+    - ".github/workflows/**"
+    - ".diffguard.yml"
+  max_changed_lines: 150
+rules:
+  scope: {enabled: true, severity: error}
+  secrets: {enabled: true, severity: error}
+  dangerous_patterns: {enabled: true, severity: warning}
+  dependency_changes: {enabled: true, severity: warning}
+  test_removal: {enabled: true, severity: warning}
+enforcement:
+  fail_on:
+    - error

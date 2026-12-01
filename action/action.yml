@@ -1,0 +1,213 @@
+
+name: "diffguard"
+description: "Guard every AI-generated diff before it reaches a human."
+author: "diffguard contributors"
+
+inputs:
+  policy:
+    description: "Path to the policy file, relative to the workspace."
+    required: false
+    default: ".diffguard.yml"
+
+  base:
+    description: "Base Git revision. Defaults to origin/<base_ref> on pull requests."
+    required: false
+    default: ""
+
+  head:
+    description: "Head Git revision."
+    required: false
+    default: "HEAD"
+
+  fail-on:
+    description: "Minimum severity that fails the scan."
+    required: false
+    default: ""
+
+  version:
+    description: "Exact diffguard version to install from PyPI."
+    required: false
+    default: ""
+
+  working-directory:
+    description: "Repository directory."
+    required: false
+    default: "."
+
+outputs:
+  exit-code:
+    description: "Exit code returned by the diffguard scanner."
+    value: ${{ steps.scan.outputs.exit-code }}
+
+  json-report:
+    description: "Path to the generated JSON report."
+    value: ${{ steps.scan.outputs.json-report }}
+
+  markdown-report:
+    description: "Path to the generated Markdown report."
+    value: ${{ steps.scan.outputs.markdown-report }}
+
+runs:
+  using: "composite"
+  steps:
+    - name: Install diffguard
+      shell: bash
+      env:
+        DG_VERSION: ${{ inputs.version }}
+        DG_ACTION_PATH: ${{ github.action_path }}
+      run: |
+        set -euo pipefail
+
+        PYTHON=""
+
+        for candidate in python3 python; do
+          if command -v "$candidate" >/dev/null 2>&1; then
+            PYTHON="$(command -v "$candidate")"
+            break
+          fi
+        done
+
+        if [ -z "$PYTHON" ]; then
+          echo "::error::Python 3.11+ is required."
+          exit 1
+        fi
+
+        "$PYTHON" -c "import sys; assert sys.version_info >= (3,11), 'Python 3.11+ required'"
+
+        VENV="$RUNNER_TEMP/diffguard-venv"
+
+        "$PYTHON" -m venv "$VENV"
+
+        if [ -x "$VENV/bin/python" ]; then
+          VENV_PYTHON="$VENV/bin/python"
+          VENV_BIN="$VENV/bin"
+        elif [ -f "$VENV/Scripts/python.exe" ]; then
+          VENV_PYTHON="$VENV/Scripts/python.exe"
+          VENV_BIN="$VENV/Scripts"
+        else
+          echo "::error::Cannot locate virtual environment Python."
+          exit 1
+        fi
+
+        echo "$VENV_BIN" >> "$GITHUB_PATH"
+
+        if [ -n "$DG_VERSION" ]; then
+          "$VENV_PYTHON" -m pip install \
+            --disable-pip-version-check \
+            "diffguard-ai==$DG_VERSION"
+        else
+          PACKAGE_ROOT="$(cd "$DG_ACTION_PATH/.." && pwd)"
+
+          if [ ! -f "$PACKAGE_ROOT/pyproject.toml" ]; then
+            echo "::error::Cannot find pyproject.toml at $PACKAGE_ROOT"
+            exit 1
+          fi
+
+          "$VENV_PYTHON" -m pip install \
+            --disable-pip-version-check \
+            "$PACKAGE_ROOT"
+        fi
+
+        "$VENV_PYTHON" -c "import diffguard; print('diffguard installed successfully')"
+        "$VENV_PYTHON" -m pip show diffguard-ai
+
+    - name: Prepare Git revisions
+      shell: bash
+      working-directory: ${{ inputs.working-directory }}
+      env:
+        DG_BASE: ${{ inputs.base }}
+        DG_EVENT: ${{ github.event_name }}
+        DG_BASE_REF: ${{ github.base_ref }}
+      run: |
+        set -euo pipefail
+
+        if [ -n "$DG_BASE" ]; then
+          BASE="$DG_BASE"
+        elif [ "$DG_EVENT" = "pull_request" ] || [ "$DG_EVENT" = "pull_request_target" ]; then
+          BASE="origin/$DG_BASE_REF"
+        else
+          echo "::error::Set the base input for non-pull-request events."
+          exit 2
+        fi
+
+        if ! git rev-parse --verify "${BASE}^{commit}" >/dev/null 2>&1; then
+          echo "::notice::Fetching base revision: $BASE"
+          git fetch --no-tags origin "$DG_BASE_REF" || true
+        fi
+
+        if ! git rev-parse --verify "${BASE}^{commit}" >/dev/null 2>&1; then
+          echo "::error::Base revision not found: $BASE"
+          exit 2
+        fi
+
+        echo "Diffguard base revision verified: $BASE"
+
+    - name: Scan
+      id: scan
+      continue-on-error: true
+      shell: bash
+      working-directory: ${{ inputs.working-directory }}
+      env:
+        DG_POLICY: ${{ inputs.policy }}
+        DG_BASE: ${{ inputs.base }}
+        DG_HEAD: ${{ inputs.head }}
+        DG_FAIL_ON: ${{ inputs.fail-on }}
+        DG_EVENT: ${{ github.event_name }}
+        DG_BASE_REF: ${{ github.base_ref }}
+      run: |
+        set -uo pipefail
+
+        BASE="$DG_BASE"
+
+        if [ -z "$BASE" ]; then
+          BASE="origin/$DG_BASE_REF"
+        fi
+
+        JSON_REPORT="$RUNNER_TEMP/diffguard-report.json"
+        MARKDOWN_REPORT="$RUNNER_TEMP/diffguard-report.md"
+
+        ARGS=(
+          scan
+          --base "$BASE"
+          --head "$DG_HEAD"
+          --policy "$DG_POLICY"
+          --json-file "$JSON_REPORT"
+          --markdown-file "$MARKDOWN_REPORT"
+        )
+
+        if [ -n "$DG_FAIL_ON" ]; then
+          ARGS+=(--fail-on "$DG_FAIL_ON")
+        fi
+
+        if diffguard "${ARGS[@]}"; then
+          CODE=0
+        else
+          CODE=$?
+        fi
+
+        {
+          echo "exit-code=$CODE"
+          echo "json-report=$JSON_REPORT"
+          echo "markdown-report=$MARKDOWN_REPORT"
+        } >> "$GITHUB_OUTPUT"
+
+        if [ -f "$MARKDOWN_REPORT" ]; then
+          cat "$MARKDOWN_REPORT" >> "$GITHUB_STEP_SUMMARY"
+        fi
+
+    - name: Enforce scan result
+      shell: bash
+      env:
+        DG_EXIT_CODE: ${{ steps.scan.outputs.exit-code }}
+      run: |
+        set -euo pipefail
+
+        if [ -z "$DG_EXIT_CODE" ]; then
+          echo "::error::diffguard did not return an exit code."
+          exit 3
+        fi
+
+        if [ "$DG_EXIT_CODE" != "0" ]; then
+          echo "::error::diffguard scan failed with exit code $DG_EXIT_CODE"
+          exit "$DG_EXIT_CODE"
+        fi
